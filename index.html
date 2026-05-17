@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wassertracker</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💧</text></svg>">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f0f6ff;
+    --surface: #ffffff;
+    --surface2: #f5f9ff;
+    --border: rgba(55, 138, 221, 0.18);
+    --text: #1a2533;
+    --text2: #5a7390;
+    --blue: #378ADD;
+    --blue-light: #ddeeff;
+    --blue-dark: #0C447C;
+    --green: #22c55e;
+    --green-bg: #dcfce7;
+    --red: #ef4444;
+    --radius: 14px;
+    --radius-sm: 9px;
+    --shadow: 0 2px 16px rgba(55,138,221,0.08);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1520;
+      --surface: #162030;
+      --surface2: #1c2a3a;
+      --border: rgba(55, 138, 221, 0.22);
+      --text: #e8f0f8;
+      --text2: #7a9ab8;
+      --blue-light: #0f2a45;
+      --blue-dark: #90c4f4;
+      --green-bg: #052e16;
+      --shadow: 0 2px 20px rgba(0,0,0,0.4);
+    }
+  }
+
+  html { font-size: 16px; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 0 0 80px;
+  }
+
+  /* HEADER */
+  .header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 18px 20px 14px;
+    text-align: center;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .header h1 {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--blue-dark);
+    letter-spacing: -0.3px;
+  }
+  .header h1 span { color: var(--blue); }
+  .header .date {
+    font-size: 13px;
+    color: var(--text2);
+    margin-top: 2px;
+  }
+
+  /* MAIN */
+  .main { max-width: 460px; margin: 0 auto; padding: 20px 16px; }
+
+  /* PROGRESS RING */
+  .progress-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+
+  .ring-wrap {
+    position: relative;
+    width: 180px;
+    height: 180px;
+  }
+  .ring-svg { transform: rotate(-90deg); }
+  .ring-track { fill: none; stroke: var(--blue-light); stroke-width: 12; }
+  .ring-fill {
+    fill: none;
+    stroke: var(--blue);
+    stroke-width: 12;
+    stroke-linecap: round;
+    stroke-dasharray: 502;
+    stroke-dashoffset: 502;
+    transition: stroke-dashoffset 0.6s ease;
+  }
+  .ring-fill.done { stroke: var(--green); }
+  .ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .ring-pct {
+    font-size: 36px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1;
+  }
+  .ring-ml {
+    font-size: 13px;
+    color: var(--text2);
+    margin-top: 3px;
+  }
+  .ring-goal-text {
+    font-size: 12px;
+    color: var(--text2);
+    margin-top: 8px;
+  }
+
+  /* STAT CARDS */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 10px;
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .stat .s-label { font-size: 11px; color: var(--text2); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat .s-val { font-size: 17px; font-weight: 700; color: var(--text); }
+
+  /* NOTIFICATION BANNER */
+  .notif-banner {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    background: var(--green-bg);
+    border: 1px solid rgba(34,197,94,0.35);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    font-size: 13px;
+    color: var(--green);
+    font-weight: 600;
+    margin-bottom: 16px;
+    animation: slideIn 0.3s ease;
+  }
+  .notif-banner.show { display: flex; }
+  @keyframes slideIn { from { opacity:0; transform: translateY(-6px); } to { opacity:1; transform: none; } }
+
+  /* ADD WATER SECTION */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow);
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text2);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 12px;
+  }
+
+  .quick-btns {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .qbtn {
+    padding: 10px 4px;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--border);
+    background: var(--surface2);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+  .qbtn:hover, .qbtn:active {
+    background: var(--blue-light);
+    border-color: var(--blue);
+    color: var(--blue-dark);
+    transform: scale(0.97);
+  }
+  .qbtn .qbtn-icon { font-size: 18px; display: block; margin-bottom: 2px; }
+
+  .custom-row {
+    display: flex;
+    gap: 8px;
+  }
+  .custom-row input {
+    flex: 1;
+    height: 40px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface2);
+    color: var(--text);
+    font-size: 14px;
+    padding: 0 12px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .custom-row input:focus { border-color: var(--blue); }
+  .custom-row button {
+    height: 40px;
+    padding: 0 16px;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: var(--blue);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s;
+    white-space: nowrap;
+  }
+  .custom-row button:hover { background: var(--blue-dark); }
+
+  /* LOG */
+  .log-list { display: flex; flex-direction: column; gap: 6px; }
+  .log-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--surface2);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  .log-left { display: flex; align-items: center; gap: 8px; }
+  .log-icon { font-size: 16px; }
+  .log-amount { font-weight: 600; color: var(--text); }
+  .log-time { color: var(--text2); font-size: 12px; }
+  .log-del {
+    background: none;
+    border: none;
+    color: var(--text2);
+    font-size: 18px;
+    cursor: pointer;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 6px;
+    transition: color 0.15s, background 0.15s;
+  }
+  .log-del:hover { color: var(--red); background: rgba(239,68,68,0.1); }
+  .log-empty { font-size: 13px; color: var(--text2); text-align: center; padding: 10px 0; }
+
+  /* SETTINGS */
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .setting-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .setting-row:first-child { padding-top: 0; }
+  .s-info { flex: 1; }
+  .s-info .s-name { font-size: 14px; font-weight: 500; color: var(--text); }
+  .s-info .s-sub { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .s-control { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+    outline: none;
+    cursor: pointer;
+    width: 100px;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--blue);
+    cursor: pointer;
+    box-shadow: 0 1px 4px rgba(55,138,221,0.3);
+  }
+  .range-val {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--blue-dark);
+    min-width: 48px;
+    text-align: right;
+  }
+
+  /* TOGGLE */
+  .toggle { position: relative; width: 44px; height: 24px; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-track {
+    position: absolute;
+    inset: 0;
+    background: var(--border);
+    border-radius: 24px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .toggle-track::before {
+    content: '';
+    position: absolute;
+    width: 18px; height: 18px;
+    left: 3px; top: 3px;
+    background: white;
+    border-radius: 50%;
+    transition: transform 0.2s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  }
+  .toggle input:checked + .toggle-track { background: var(--blue); }
+  .toggle input:checked + .toggle-track::before { transform: translateX(20px); }
+
+  input[type="time"] {
+    height: 34px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface2);
+    color: var(--text);
+    font-size: 13px;
+    padding: 0 8px;
+    outline: none;
+    width: 96px;
+  }
+
+  /* RESET */
+  .reset-btn {
+    width: 100%;
+    padding: 11px;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--border);
+    background: none;
+    color: var(--text2);
+    font-size: 14px;
+    cursor: pointer;
+    margin-top: 4px;
+    transition: all 0.15s;
+  }
+  .reset-btn:hover { border-color: var(--red); color: var(--red); background: rgba(239,68,68,0.07); }
+
+  /* NOTIF PERMISSION */
+  .perm-note {
+    font-size: 12px;
+    color: var(--text2);
+    margin-top: 8px;
+    display: none;
+  }
+
+  /* DONE OVERLAY */
+  .done-msg {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--green);
+    background: var(--green-bg);
+    border: 1px solid rgba(34,197,94,0.3);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    text-align: center;
+    margin-bottom: 14px;
+  }
+  .done-msg.show { display: flex; }
+
+  /* BOTTOM NAV */
+  .bottom-nav {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    display: flex;
+    z-index: 10;
+  }
+  .nav-tab {
+    flex: 1;
+    padding: 10px 0 12px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    color: var(--text2);
+    font-size: 11px;
+    font-weight: 500;
+    transition: color 0.15s;
+  }
+  .nav-tab.active { color: var(--blue); }
+  .nav-tab svg { width: 22px; height: 22px; }
+
+  /* SECTIONS */
+  .section { display: none; }
+  .section.active { display: block; }
+
+  @media (min-width: 480px) {
+    .quick-btns { grid-template-columns: repeat(4, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>💧 Wasser<span>tracker</span></h1>
+  <div class="date" id="date-label"></div>
+</div>
+
+<div class="main">
+
+  <!-- ÜBERSICHT -->
+  <div class="section active" id="sec-overview">
+
+    <div id="notif-banner" class="notif-banner">
+      ✅ <span id="notif-text">Zeit zu trinken!</span>
+    </div>
+
+    <div id="done-msg" class="done-msg">
+      🎉 Tagesziel erreicht! Super gemacht!
+    </div>
+
+    <div class="progress-section">
+      <div class="ring-wrap">
+        <svg class="ring-svg" viewBox="0 0 180 180" width="180" height="180">
+          <circle class="ring-track" cx="90" cy="90" r="80"/>
+          <circle class="ring-fill" id="ring-fill" cx="90" cy="90" r="80"/>
+        </svg>
+        <div class="ring-center">
+          <div class="ring-pct" id="ring-pct">0%</div>
+          <div class="ring-ml" id="ring-ml">0 ml</div>
+        </div>
+      </div>
+      <div class="ring-goal-text" id="ring-goal-text">Ziel: 2000 ml</div>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="s-label">Getrunken</div>
+        <div class="s-val" id="stat-drunk">0 ml</div>
+      </div>
+      <div class="stat">
+        <div class="s-label">Verbleibend</div>
+        <div class="s-val" id="stat-left">2000 ml</div>
+      </div>
+      <div class="stat">
+        <div class="s-label">Gläser</div>
+        <div class="s-val" id="stat-glasses">0</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Schnell hinzufügen</div>
+      <div class="quick-btns">
+        <button class="qbtn" onclick="addWater(150)">
+          <span class="qbtn-icon">☕</span>150 ml
+        </button>
+        <button class="qbtn" onclick="addWater(250)">
+          <span class="qbtn-icon">🥤</span>250 ml
+        </button>
+        <button class="qbtn" onclick="addWater(350)">
+          <span class="qbtn-icon">🧃</span>350 ml
+        </button>
+        <button class="qbtn" onclick="addWater(500)">
+          <span class="qbtn-icon">🍶</span>500 ml
+        </button>
+      </div>
+      <div class="custom-row">
+        <input type="number" id="custom-ml" placeholder="Eigene Menge (ml)" min="1" max="2000">
+        <button onclick="addCustom()">+ Hinzufügen</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Heutiges Protokoll</div>
+      <div class="log-list" id="log-list">
+        <div class="log-empty">Noch nichts eingetragen.</div>
+      </div>
+    </div>
+
+    <button class="reset-btn" onclick="resetDay()">🔄 Tag zurücksetzen</button>
+
+  </div>
+
+  <!-- EINSTELLUNGEN -->
+  <div class="section" id="sec-settings">
+
+    <div class="card">
+      <div class="card-title">Tagesziel</div>
+
+      <div class="setting-row">
+        <div class="s-info">
+          <div class="s-name">Täglich trinken</div>
+          <div class="s-sub">Empfohlen: 2–3 Liter</div>
+        </div>
+        <div class="s-control">
+          <input type="range" id="goal-range" min="500" max="4000" step="100" value="2000" oninput="updateGoal(this.value)">
+          <span class="range-val" id="goal-val">2000 ml</span>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="s-info">
+          <div class="s-name">Standardglas</div>
+          <div class="s-sub">Schnellwahl-Standardmenge</div>
+        </div>
+        <div class="s-control">
+          <input type="range" id="glass-range" min="100" max="600" step="50" value="250" oninput="updateGlass(this.value)">
+          <span class="range-val" id="glass-val">250 ml</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Erinnerungen</div>
+
+      <div class="setting-row">
+        <div class="s-info">
+          <div class="s-name">Benachrichtigungen</div>
+          <div class="s-sub">Push-Erinnerungen aktivieren</div>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="notif-toggle" onchange="toggleNotif(this.checked)">
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div class="s-info">
+          <div class="s-name">Intervall</div>
+          <div class="s-sub">Wie oft erinnern</div>
+        </div>
+        <div class="s-control">
+          <input type="range" id="interval-range" min="15" max="120" step="15" value="60" oninput="updateInterval(this.value)">
+          <span class="range-val" id="interval-val">60 min</span>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="s-info">
+          <div class="s-name">Aktiv von</div>
+          <div class="s-sub">Keine Nacht-Erinnerungen</div>
+        </div>
+        <div class="s-control" style="gap:6px;">
+          <input type="time" id="notif-from" value="07:00" onchange="saveSettings()">
+          <span style="font-size:12px;color:var(--text2)">–</span>
+          <input type="time" id="notif-to" value="22:00" onchange="saveSettings()">
+        </div>
+      </div>
+
+      <div class="perm-note" id="perm-note">
+        ⚠️ Bitte Benachrichtigungen im Browser erlauben, damit Erinnerungen funktionieren.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Über die App</div>
+      <div style="font-size:13px;color:var(--text2);line-height:1.7;">
+        Wassertracker speichert alles lokal auf deinem Gerät.<br>
+        Keine Registrierung. Keine Cloud. Kein Tracking.<br><br>
+        Für beste Erfahrung: App zum Homescreen hinzufügen.<br>
+        <strong style="color:var(--text);">iOS:</strong> Teilen → Zum Home-Bildschirm<br>
+        <strong style="color:var(--text);">Android:</strong> Menü → App installieren
+      </div>
+    </div>
+
+  </div>
+
+</div><!-- end main -->
+
+<!-- BOTTOM NAV -->
+<nav class="bottom-nav">
+  <button class="nav-tab active" id="tab-overview" onclick="switchTab('overview')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z" opacity=".2" fill="currentColor" stroke="none"/>
+      <path d="M12 6v6l4 2"/>
+    </svg>
+    Heute
+  </button>
+  <button class="nav-tab" id="tab-settings" onclick="switchTab('settings')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </svg>
+    Einstellungen
+  </button>
+</nav>
+
+<script>
+// ─── STATE ───────────────────────────────────────────────────────────────────
+const STORAGE_KEY = 'watertracker_v1';
+const today = () => new Date().toISOString().split('T')[0];
+
+let state = {
+  goal: 2000,
+  glassSize: 250,
+  notifEnabled: false,
+  notifInterval: 60,
+  notifFrom: '07:00',
+  notifTo: '22:00',
+  log: [], // [{ml, time, date}]
+  lastDate: today()
+};
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved) state = { ...state, ...saved };
+  } catch(e) {}
+  // auto-reset if new day
+  if (state.lastDate !== today()) {
+    state.log = [];
+    state.lastDate = today();
+    save();
+  }
+}
+
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+// ─── UI ──────────────────────────────────────────────────────────────────────
+function render() {
+  const todayLog = state.log.filter(e => e.date === today());
+  const total = todayLog.reduce((s, e) => s + e.ml, 0);
+  const pct = Math.min(100, Math.round((total / state.goal) * 100));
+  const left = Math.max(0, state.goal - total);
+  const glasses = Math.round(total / state.glassSize * 10) / 10;
+
+  // Ring
+  const circ = 2 * Math.PI * 80;
+  const offset = circ - (circ * pct / 100);
+  const ring = document.getElementById('ring-fill');
+  ring.style.strokeDashoffset = offset;
+  ring.classList.toggle('done', pct >= 100);
+
+  document.getElementById('ring-pct').textContent = pct + '%';
+  document.getElementById('ring-ml').textContent = total + ' ml';
+  document.getElementById('ring-goal-text').textContent = 'Ziel: ' + state.goal + ' ml';
+
+  // Stats
+  document.getElementById('stat-drunk').textContent = total + ' ml';
+  document.getElementById('stat-left').textContent = left + ' ml';
+  document.getElementById('stat-glasses').textContent = glasses;
+
+  // Done msg
+  document.getElementById('done-msg').classList.toggle('show', pct >= 100);
+
+  // Log
+  const logEl = document.getElementById('log-list');
+  if (todayLog.length === 0) {
+    logEl.innerHTML = '<div class="log-empty">Noch nichts eingetragen.</div>';
+  } else {
+    logEl.innerHTML = [...todayLog].reverse().map((e, ri) => {
+      const i = todayLog.length - 1 - ri;
+      return `<div class="log-item">
+        <div class="log-left">
+          <span class="log-icon">${mlToIcon(e.ml)}</span>
+          <span class="log-amount">${e.ml} ml</span>
+          <span class="log-time">${e.time}</span>
+        </div>
+        <button class="log-del" onclick="deleteEntry(${i})" title="Löschen">×</button>
+      </div>`;
+    }).join('');
+  }
+
+  // Settings UI sync
+  document.getElementById('goal-range').value = state.goal;
+  document.getElementById('goal-val').textContent = state.goal + ' ml';
+  document.getElementById('glass-range').value = state.glassSize;
+  document.getElementById('glass-val').textContent = state.glassSize + ' ml';
+  document.getElementById('interval-range').value = state.notifInterval;
+  document.getElementById('interval-val').textContent = state.notifInterval + ' min';
+  document.getElementById('notif-toggle').checked = state.notifEnabled;
+  document.getElementById('notif-from').value = state.notifFrom;
+  document.getElementById('notif-to').value = state.notifTo;
+
+  // Date
+  const opts = { weekday: 'long', day: 'numeric', month: 'long' };
+  document.getElementById('date-label').textContent = new Date().toLocaleDateString('de-DE', opts);
+}
+
+function mlToIcon(ml) {
+  if (ml <= 150) return '☕';
+  if (ml <= 300) return '🥤';
+  if (ml <= 400) return '🧃';
+  return '🍶';
+}
+
+// ─── ACTIONS ─────────────────────────────────────────────────────────────────
+function addWater(ml) {
+  const now = new Date();
+  const time = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  state.log.push({ ml, time, date: today() });
+  save();
+  render();
+  flash(ml + ' ml hinzugefügt! 💧');
+}
+
+function addCustom() {
+  const inp = document.getElementById('custom-ml');
+  const val = parseInt(inp.value);
+  if (!val || val < 1 || val > 5000) {
+    inp.style.borderColor = 'var(--red)';
+    setTimeout(() => inp.style.borderColor = '', 1000);
+    return;
+  }
+  addWater(val);
+  inp.value = '';
+}
+
+function deleteEntry(idx) {
+  const todayEntries = state.log.filter(e => e.date === today());
+  const toDelete = todayEntries[idx];
+  state.log = state.log.filter(e => e !== toDelete);
+  save();
+  render();
+}
+
+function resetDay() {
+  if (!confirm('Heute zurücksetzen?')) return;
+  state.log = state.log.filter(e => e.date !== today());
+  save();
+  render();
+}
+
+function flash(msg) {
+  const b = document.getElementById('notif-banner');
+  document.getElementById('notif-text').textContent = msg;
+  b.classList.add('show');
+  setTimeout(() => b.classList.remove('show'), 2500);
+}
+
+// ─── SETTINGS ────────────────────────────────────────────────────────────────
+function updateGoal(v) {
+  state.goal = parseInt(v);
+  document.getElementById('goal-val').textContent = v + ' ml';
+  saveSettings();
+}
+function updateGlass(v) {
+  state.glassSize = parseInt(v);
+  document.getElementById('glass-val').textContent = v + ' ml';
+  saveSettings();
+}
+function updateInterval(v) {
+  state.notifInterval = parseInt(v);
+  document.getElementById('interval-val').textContent = v + ' min';
+  saveSettings();
+  if (state.notifEnabled) scheduleNotif();
+}
+function saveSettings() {
+  state.notifFrom = document.getElementById('notif-from').value;
+  state.notifTo = document.getElementById('notif-to').value;
+  save();
+  render();
+}
+
+// ─── NOTIFICATIONS ───────────────────────────────────────────────────────────
+let notifTimer = null;
+
+async function toggleNotif(enabled) {
+  if (enabled) {
+    if (!('Notification' in window)) {
+      alert('Dein Browser unterstützt keine Benachrichtigungen.');
+      document.getElementById('notif-toggle').checked = false;
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') {
+      document.getElementById('perm-note').style.display = 'block';
+      document.getElementById('notif-toggle').checked = false;
+      state.notifEnabled = false;
+      save();
+      return;
+    }
+    document.getElementById('perm-note').style.display = 'none';
+    state.notifEnabled = true;
+    scheduleNotif();
+  } else {
+    state.notifEnabled = false;
+    clearTimeout(notifTimer);
+  }
+  save();
+}
+
+function scheduleNotif() {
+  clearTimeout(notifTimer);
+  if (!state.notifEnabled) return;
+  notifTimer = setTimeout(() => {
+    fireNotif();
+    scheduleNotif();
+  }, state.notifInterval * 60 * 1000);
+}
+
+function fireNotif() {
+  const now = new Date();
+  const [fh, fm] = state.notifFrom.split(':').map(Number);
+  const [th, tm] = state.notifTo.split(':').map(Number);
+  const fromMin = fh * 60 + fm;
+  const toMin = th * 60 + tm;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  if (nowMin < fromMin || nowMin > toMin) return;
+
+  const todayLog = state.log.filter(e => e.date === today());
+  const total = todayLog.reduce((s, e) => s + e.ml, 0);
+  const left = Math.max(0, state.goal - total);
+
+  if (left === 0) return; // already done
+
+  new Notification('💧 Zeit zu trinken!', {
+    body: `Noch ${left} ml bis zu deinem Tagesziel (${state.goal} ml).`,
+    icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">💧</text></svg>',
+    badge: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">💧</text></svg>'
+  });
+}
+
+// ─── NAV ─────────────────────────────────────────────────────────────────────
+function switchTab(tab) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('sec-' + tab).classList.add('active');
+  document.getElementById('tab-' + tab).classList.add('active');
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+load();
+render();
+if (state.notifEnabled) scheduleNotif();
+
+// enter on custom input
+document.getElementById('custom-ml').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addCustom();
+});
+</script>
+</body>
+</html>
